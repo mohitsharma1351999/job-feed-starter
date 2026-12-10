@@ -14,9 +14,24 @@ from urllib.parse import parse_qs, urlparse
 
 from jobfeed.feed import fresher_feed, load, search
 
-ROOT = Path(__file__).resolve().parents[1]
-JOBS = load(ROOT / "data" / "jobs.json")
-PAGE = (Path(__file__).parent / "page.html").read_text()
+def _first_file(candidates):
+    for path in candidates:
+        if path.is_file():
+            return path
+    return candidates[0]
+
+def _repo_file(*parts):
+    here = Path(__file__).resolve()
+    return _first_file([
+        here.parents[1].joinpath(*parts),
+        Path.cwd().joinpath(*parts),
+    ])
+
+JOBS = load(_repo_file("data", "jobs.json"))
+PAGE = _first_file([
+    Path(__file__).resolve().parent / "page.html",
+    Path.cwd() / "jobfeed" / "page.html",
+]).read_text()
 CITIES = sorted({job["city"] for job in fresher_feed(JOBS)})
 
 def _flag(value, default=True):
@@ -24,34 +39,52 @@ def _flag(value, default=True):
         return default
     return value.strip().lower() not in {"0", "false", "no"}
 
+def handle_request(path, query, accept):
+    """Return status, content type, and body for one GET."""
+    path = (path or "/").rstrip("/") or "/"
+    wants_html = "text/html" in (accept or "")
+    if path == "/" or (path == "/jobs" and wants_html):
+        options = ['<option value="">All cities</option>']
+        options.extend(
+            f'<option value="{html.escape(city)}">{html.escape(city)}</option>'
+            for city in CITIES
+        )
+        page = PAGE.replace("<!--CITIES-->", "\n".join(options))
+        return 200, "text/html; charset=utf-8", page.encode()
+    if path != "/jobs":
+        return 404, "application/json", json.dumps({"error": "not found"}).encode()
+    qs = parse_qs(query or "")
+    city = (qs.get("city") or [None])[0]
+    role = (qs.get("q") or [None])[0]
+    fresher_only = _flag((qs.get("fresher_only") or [None])[0], default=True)
+    rows = search(JOBS, city=city, role_contains=role, fresher_only=fresher_only)
+    return 200, "application/json", json.dumps(rows).encode()
+
+def app(environ, start_response):
+    """WSGI entrypoint used by Vercel. See pyproject.toml."""
+    status, content_type, body = handle_request(
+        environ.get("PATH_INFO"),
+        environ.get("QUERY_STRING"),
+        environ.get("HTTP_ACCEPT"),
+    )
+    reason = {200: "OK", 404: "Not Found"}.get(status, "Error")
+    start_response(f"{status} {reason}", [
+        ("Content-Type", content_type),
+        ("Content-Length", str(len(body))),
+    ])
+    return [body]
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/") or "/"
-        wants_html = "text/html" in (self.headers.get("Accept") or "")
-        if path == "/" or (path == "/jobs" and wants_html):
-            options = ['<option value="">All cities</option>']
-            options.extend(
-                f'<option value="{html.escape(city)}">{html.escape(city)}</option>'
-                for city in CITIES
-            )
-            page = PAGE.replace("<!--CITIES-->", "\n".join(options))
-            self._send_bytes(200, page.encode(), "text/html; charset=utf-8")
-            return
-        if path != "/jobs":
-            self._send(404, {"error": "not found"})
-            return
-        qs = parse_qs(parsed.query)
-        city = (qs.get("city") or [None])[0]
-        role = (qs.get("q") or [None])[0]
-        fresher_only = _flag((qs.get("fresher_only") or [None])[0], default=True)
-        rows = search(JOBS, city=city, role_contains=role, fresher_only=fresher_only)
-        self._send(200, rows)
-
-    def _send(self, status, payload):
-        self._send_bytes(status, json.dumps(payload).encode(), "application/json")
+        status, content_type, body = handle_request(
+            parsed.path,
+            parsed.query,
+            self.headers.get("Accept"),
+        )
+        self._send_bytes(status, body, content_type)
 
     def _send_bytes(self, status, body, content_type):
         self.send_response(status)
