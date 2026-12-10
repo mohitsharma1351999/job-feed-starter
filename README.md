@@ -9,4 +9,4 @@ Serve the feed (stdlib, no extra packages):
 python -m jobfeed.server
 ```
 
-`GET /jobs?city=Pune&q=analyst` returns JSON, newest first. `fresher_only=false` includes senior posts. See `NOTES.md`.
+Open http://127.0.0.1:8000/jobs?city=Pune&q=analyst in a browser for the fresher list. The same URL returns JSON to clients that do not ask for HTML. `fresher_only=false` includes senior posts. See `NOTES.md`.

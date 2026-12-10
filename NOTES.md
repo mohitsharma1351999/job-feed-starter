@@ -6,3 +6,4 @@ Changed: cities are stripped and case-folded, then aliased. Dedupe uses that key
 Changed: search(jobs, city=None, role_contains=None, fresher_only=True) and GET /jobs?city=Pune&q=analyst, newest first. Run: python -m jobfeed.server
 Threw away: collapsing same title + company + city when the urls differ. In this file those are different openings, often fresher vs senior.
 Could not deploy. This machine has no login for a Python host, so there is no live URL. Tests: pytest -q, 3 passed.
+Added a phone-first page. A browser opening /jobs sees the list; curl still gets JSON.

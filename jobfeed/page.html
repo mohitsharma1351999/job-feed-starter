@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresher jobs</title>
+<style>
+  :root {
+    --bg: #f3efe6;
+    --ink: #1c1917;
+    --muted: #57534e;
+    --card: #fffdf8;
+    --line: #e4dccf;
+    --accent: #9a3412;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.45 Georgia, "Iowan Old Style", Palatino, serif;
+  }
+  header, main {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1.25rem 1rem 0;
+  }
+  main { padding-bottom: 2rem; }
+  h1 {
+    margin: 0 0 0.2rem;
+    font-size: 1.8rem;
+    letter-spacing: -0.03em;
+  }
+  .lede { margin: 0 0 1rem; color: var(--muted); }
+  form { display: grid; gap: 0.65rem; margin-bottom: 0.9rem; }
+  label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font: 600 0.72rem/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  select, input, button {
+    width: 100%;
+    padding: 0.72rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: white;
+    color: var(--ink);
+    font: 1rem/1.2 ui-sans-serif, system-ui, sans-serif;
+  }
+  button {
+    background: var(--ink);
+    color: #fffdf8;
+    border: 0;
+    font-weight: 650;
+  }
+  #status {
+    margin: 0 0 0.8rem;
+    color: var(--muted);
+    font: 0.92rem/1.35 ui-sans-serif, system-ui, sans-serif;
+  }
+  article {
+    margin-bottom: 0.7rem;
+    padding: 0.95rem 1rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  article h2 { margin: 0 0 0.2rem; font-size: 1.15rem; }
+  .meta {
+    margin: 0.1rem 0;
+    color: var(--muted);
+    font: 0.92rem/1.35 ui-sans-serif, system-ui, sans-serif;
+  }
+  article a {
+    display: inline-block;
+    margin-top: 0.45rem;
+    color: var(--accent);
+    font: 650 0.92rem/1 ui-sans-serif, system-ui, sans-serif;
+  }
+  @media (min-width: 640px) {
+    form { grid-template-columns: 1fr 1.4fr auto; align-items: end; }
+    button { width: auto; padding-inline: 1.1rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fresher jobs</h1>
+  <p class="lede">Roles that accept 0–1 years. These posts are fictional.</p>
+  <form action="/jobs" method="get">
+    <div>
+      <label for="city">City</label>
+      <select id="city" name="city">
+        <!--CITIES-->
+      </select>
+    </div>
+    <div>
+      <label for="q">Role</label>
+      <input id="q" name="q" type="search" placeholder="analyst, intern…" autocomplete="off">
+    </div>
+    <button type="submit">Show</button>
+  </form>
+  <p id="status">Loading…</p>
+</header>
+<main id="list"></main>
+<script>
+const params = new URLSearchParams(location.search);
+const cityQuery = params.get("city") || "";
+const roleQuery = params.get("q") || "";
+const citySelect = document.querySelector("#city");
+const roleInput = document.querySelector("#q");
+const statusEl = document.querySelector("#status");
+const listEl = document.querySelector("#list");
+
+const match = [...citySelect.options].find(
+  (option) => option.value.toLowerCase() === cityQuery.toLowerCase()
+);
+if (match) citySelect.value = match.value;
+else if (cityQuery) citySelect.add(new Option(cityQuery, cityQuery, true, true));
+roleInput.value = roleQuery;
+
+function posted(iso) {
+  const parts = (iso || "").split("-").map(Number);
+  if (parts.length < 3 || parts.some((n) => !n && n !== 0)) return iso || "";
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return parts[2] + " " + months[parts[1] - 1] + " " + parts[0];
+}
+
+function card(job) {
+  const article = document.createElement("article");
+  const title = document.createElement("h2");
+  title.textContent = job.title;
+  const who = document.createElement("p");
+  who.className = "meta";
+  who.textContent = job.company + " · " + job.city;
+  const when = document.createElement("p");
+  when.className = "meta";
+  when.textContent = job.experience + " · posted " + posted(job.posted_on);
+  const link = document.createElement("a");
+  link.href = job.url;
+  link.textContent = "View posting";
+  article.append(title, who, when, link);
+  return article;
+}
+
+const url = new URL("/jobs", location.origin);
+if (cityQuery) url.searchParams.set("city", cityQuery);
+if (roleQuery) url.searchParams.set("q", roleQuery);
+fetch(url, { headers: { Accept: "application/json" } })
+  .then((response) => response.json())
+  .then((jobs) => {
+    if (!Array.isArray(jobs)) throw new Error("bad payload");
+    const noun = jobs.length === 1 ? "role" : "roles";
+    statusEl.textContent = jobs.length + " fresher " + noun;
+    if (!jobs.length) {
+      statusEl.textContent = "No fresher roles match.";
+      return;
+    }
+    listEl.append(...jobs.map(card));
+  })
+  .catch(() => {
+    statusEl.textContent = "Could not load jobs.";
+  });
+</script>
+</body>
+</html>
